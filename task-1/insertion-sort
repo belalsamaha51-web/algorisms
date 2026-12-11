@@ -1,0 +1,162 @@
+import random
+import time
+import csv
+
+try:
+    import matplotlib.pyplot as plt
+    HAS_MATPLOTLIB = True
+except ImportError:
+    HAS_MATPLOTLIB = False
+
+
+def insertion_sort_counted(arr):
+ 
+    a = arr.copy()
+    comparisons = 0
+    shifts = 0
+
+    for i in range(1, len(a)):
+        key = a[i]
+        j = i - 1
+
+        while j >= 0:
+            comparisons += 1
+            if a[j] > key:
+                a[j + 1] = a[j]
+                shifts += 1
+                j -= 1
+            else:
+                break
+
+        a[j + 1] = key
+
+    return a, comparisons, shifts
+
+
+def generate_inputs(n, case_type, seed=42):
+    if case_type == "sorted":
+        return list(range(n))
+    elif case_type == "reverse":
+        return list(range(n, 0, -1))
+    elif case_type == "random":
+        rng = random.Random(seed)
+        return [rng.randint(0, n * 10) for _ in range(n)]
+    else:
+        raise ValueError(f"Unknown case_type: {case_type}")
+
+
+def run_experiments(n_start=100, n_end=5000, step=100, random_trials=5):
+    sizes = list(range(n_start, n_end + 1, step))
+    results = {
+        "sorted": {"n": [], "time": [], "comparisons": [], "shifts": []},
+        "reverse": {"n": [], "time": [], "comparisons": [], "shifts": []},
+        "random": {"n": [], "time": [], "comparisons": [], "shifts": []},
+    }
+
+    for n in sizes:
+        # 1) Sorted (Best Case)
+        sorted_arr = generate_inputs(n, "sorted")
+        t0 = time.perf_counter()
+        _, comp_s, shift_s = insertion_sort_counted(sorted_arr)
+        t1 = time.perf_counter()
+        results["sorted"]["n"].append(n)
+        results["sorted"]["time"].append(t1 - t0)
+        results["sorted"]["comparisons"].append(comp_s)
+        results["sorted"]["shifts"].append(shift_s)
+
+        # 2) Reverse-sorted (Worst Case)
+        rev_arr = generate_inputs(n, "reverse")
+        t0 = time.perf_counter()
+        _, comp_r, shift_r = insertion_sort_counted(rev_arr)
+        t1 = time.perf_counter()
+        results["reverse"]["n"].append(n)
+        results["reverse"]["time"].append(t1 - t0)
+        results["reverse"]["comparisons"].append(comp_r)
+        results["reverse"]["shifts"].append(shift_r)
+
+        # 3) Random (Average Case)
+        t_total = 0.0
+        comp_total = 0
+        shift_total = 0
+        for trial in range(random_trials):
+            rand_arr = generate_inputs(n, "random", seed=1000 + n + trial)
+            t0 = time.perf_counter()
+            _, comp_rand, shift_rand = insertion_sort_counted(rand_arr)
+            t1 = time.perf_counter()
+            t_total += (t1 - t0)
+            comp_total += comp_rand
+            shift_total += shift_rand
+
+        results["random"]["n"].append(n)
+        results["random"]["time"].append(t_total / random_trials)
+        results["random"]["comparisons"].append(comp_total / random_trials)
+        results["random"]["shifts"].append(shift_total / random_trials)
+
+    return results
+
+
+def save_results_csv(results, filename="insertion_sort_results.csv"):
+    with open(filename, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["case", "n", "time_sec", "avg_comparisons", "avg_shifts"])
+        for case_type, data in results.items():
+            for i in range(len(data["n"])):
+                writer.writerow([
+                    case_type,
+                    data["n"][i],
+                    f"{data['time'][i]:.8f}",
+                    f"{data['comparisons'][i]:.2f}",
+                    f"{data['shifts'][i]:.2f}",
+                ])
+
+
+def plot_results(results):
+    if not HAS_MATPLOTLIB:
+        print("pip install matplotlib")
+        return
+
+    n_vals = results["sorted"]["n"]
+    t_sorted = results["sorted"]["time"]
+    t_reverse = results["reverse"]["time"]
+    t_random = results["random"]["time"]
+
+
+    scale_linear = t_sorted[-1] / n_vals[-1]
+    ref_on = [scale_linear * n for n in n_vals]
+
+    scale_quad = t_reverse[-1] / (n_vals[-1] ** 2)
+    ref_on2 = [scale_quad * (n ** 2) for n in n_vals]
+
+    plt.figure(figsize=(10, 6))
+    plt.plot(n_vals, t_sorted, label="Insertion Sort - Sorted (Best)")
+    plt.plot(n_vals, t_random, label="Insertion Sort - Random (Average)")
+    plt.plot(n_vals, t_reverse, label="Insertion Sort - Reverse (Worst)")
+    plt.plot(n_vals, ref_on, linestyle="--", label="Reference ~ O(n)")
+    plt.plot(n_vals, ref_on2, linestyle=":", label="Reference ~ O(n²)")
+
+    plt.title("Empirical Running Time of Insertion Sort vs O(n) and O(n²)")
+    plt.xlabel("Input Size (n)")
+    plt.ylabel("Running Time (seconds)")
+    plt.legend()
+    plt.grid(True)
+    plt.tight_layout()
+    plt.savefig("insertion_sort_analysis.png", dpi=300)
+    plt.show()
+
+
+if __name__ == "__main__":
+    exp_results = run_experiments(n_start=100, n_end=5000, step=100, random_trials=5)
+    save_results_csv(exp_results)
+
+    sample_indices = [0, 9, 24, 49]  # n = 100, 1000, 2500, 5000
+    print(f"{'n':>5} | {'Case':>8} | {'Time (s)':>10} | {'Comparisons':>12} | {'Shifts':>10}")
+    print("-" * 58)
+    for idx in sample_indices:
+        for case in ["sorted", "reverse", "random"]:
+            n_val = exp_results[case]["n"][idx]
+            t_val = exp_results[case]["time"][idx]
+            c_val = exp_results[case]["comparisons"][idx]
+            s_val = exp_results[case]["shifts"][idx]
+            print(f"{n_val:>5} | {case:>8} | {t_val:>10.6f} | {c_val:>12.0f} | {s_val:>10.0f}")
+
+    plot_results(exp_results)
